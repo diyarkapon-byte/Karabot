@@ -1,0 +1,34 @@
+import os
+from collections import defaultdict
+from telegram import Update
+from telegram.ext import ApplicationBuilder, MessageHandler, filters, CallbackContext
+
+# ضع التوكن واسم القناة بالـ Environment Variables بالمنصة
+BOT_TOKEN = os.environ.get("BOT_TOKEN")   # توكن البوت
+CHANNEL_ID = os.environ.get("CHANNEL_ID") # القناة @kapon_3
+
+# تخزين التفاعلات مؤقتاً
+user_reactions = defaultdict(int)
+
+# تتبع كل رسالة أو تفاعل جديد
+async def reaction_handler(update: Update, context: CallbackContext):
+    if update.message and update.message.from_user:
+        username = update.message.from_user.username or update.message.from_user.first_name
+        user_reactions[username] += 1
+
+# إرسال ترتيب أكثر المتفاعلين
+async def send_top_users(context: CallbackContext):
+    if not user_reactions:
+        return
+    sorted_users = sorted(user_reactions.items(), key=lambda x: x[1], reverse=True)
+    top_text = "🏆 أكثر المتفاعلين هذا الأسبوع:\n\n"
+    for i, (user, count) in enumerate(sorted_users[:10], start=1):
+        top_text += f"{i}. @{user} – {count} تفاعل\n"
+    await context.bot.send_message(chat_id=CHANNEL_ID, text=top_text)
+
+if __name__ == "__main__":
+    app = ApplicationBuilder().token(BOT_TOKEN).build()
+    app.add_handler(MessageHandler(filters.ALL, reaction_handler))
+    app.job_queue.run_repeating(send_top_users, interval=86400, first=10)  # كل 24 ساعة
+    print("البوت شغال...")
+    app.run_polling()
